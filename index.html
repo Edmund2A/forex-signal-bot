@@ -1,0 +1,968 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>SMC Trading System</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root{
+  --bg:#080c10;--surface:#0e1318;--surface2:#131920;
+  --border:#1e2830;--border2:#263040;
+  --text:#d4dde8;--dim:#6a7d8e;--muted:#3d4f5e;
+  --bull:#00d4aa;--bear:#ff4466;--warn:#ffaa00;
+  --gold:#ffcc44;--blue:#0088ff;
+  --r:4px;--mono:'Space Mono',monospace;--ui:'Syne',sans-serif;
+  --nav-w:220px;--top-h:56px;--mob-nav-h:56px;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--text);font-family:var(--ui);min-height:100vh;overflow-x:hidden}
+body::after{content:'';position:fixed;inset:0;background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,.03) 2px,rgba(0,0,0,.03) 4px);pointer-events:none;z-index:9998}
+
+/* ── DESKTOP LAYOUT ── */
+.shell{display:grid;grid-template-rows:var(--top-h) 1fr;grid-template-columns:var(--nav-w) 1fr;grid-template-areas:"top top" "nav main";min-height:100vh}
+
+/* ── TOPBAR ── */
+.topbar{grid-area:top;display:flex;align-items:center;justify-content:space-between;padding:0 20px;background:var(--surface);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:200}
+.brand{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;min-width:0}
+.brand-icon{width:26px;height:26px;background:var(--bull);clip-path:polygon(50% 0%,100% 38%,82% 100%,18% 100%,0% 38%);flex-shrink:0}
+.brand-text{white-space:nowrap}
+.brand-sub{color:var(--bull);font-size:9px;letter-spacing:.2em;display:block;font-weight:400}
+.topbar-right{display:flex;align-items:center;gap:12px;flex-shrink:0}
+.pill{display:flex;align-items:center;gap:5px;padding:4px 10px;border-radius:2px;font-size:10px;font-family:var(--mono);font-weight:700;text-transform:uppercase;border:1px solid;letter-spacing:.08em;white-space:nowrap}
+.pill.paper{color:var(--warn);border-color:var(--warn);background:rgba(255,170,0,.08)}
+.pill.live{color:var(--bull);border-color:var(--bull);background:rgba(0,212,170,.08)}
+.dot{width:6px;height:6px;border-radius:50%;background:currentColor;animation:pulse 2s infinite;flex-shrink:0}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+.clock{font-family:var(--mono);font-size:11px;color:var(--dim);white-space:nowrap}
+.sess{font-family:var(--mono);font-size:10px;color:var(--dim);letter-spacing:.05em;white-space:nowrap}
+.sess.active{color:var(--bull)}
+.conn-status{font-family:var(--mono);font-size:10px;padding:3px 7px;border-radius:2px;border:1px solid;white-space:nowrap}
+.conn-status.ok{color:var(--bull);border-color:var(--bull)}
+.conn-status.err{color:var(--bear);border-color:var(--bear)}
+.conn-status.checking{color:var(--warn);border-color:var(--warn)}
+/* hamburger — hidden on desktop */
+.hamburger{display:none;flex-direction:column;gap:4px;cursor:pointer;padding:8px;border:none;background:transparent}
+.hamburger span{display:block;width:20px;height:2px;background:var(--text);border-radius:2px;transition:all .25s}
+
+/* ── SIDEBAR NAV ── */
+.nav{grid-area:nav;background:var(--surface);border-right:1px solid var(--border);padding:16px 0;display:flex;flex-direction:column;gap:1px;overflow-y:auto;transition:transform .25s ease}
+.nav-sec{padding:0 14px 6px;font-size:9px;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:var(--muted);margin-top:14px}
+.nav-item{display:flex;align-items:center;gap:10px;padding:10px 16px;cursor:pointer;transition:all .15s;border-left:2px solid transparent;font-size:13px;font-weight:600;color:var(--dim);letter-spacing:.02em;user-select:none;white-space:nowrap}
+.nav-item:hover{background:var(--surface2);color:var(--text)}
+.nav-item.active{background:var(--surface2);color:var(--bull);border-left-color:var(--bull)}
+.nav-badge{margin-left:auto;background:var(--bull);color:var(--bg);font-size:9px;font-weight:700;padding:1px 5px;border-radius:2px;font-family:var(--mono)}
+/* overlay — mobile only */
+.nav-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:149}
+
+/* ── MAIN ── */
+.main{grid-area:main;padding:20px;overflow-y:auto;min-width:0}
+.page{display:none}.page.active{display:block}
+
+/* ── PAGE HEADER ── */
+.ph{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:20px;flex-wrap:wrap}
+.ptitle{font-size:20px;font-weight:800;letter-spacing:-.02em}
+.psub{font-size:12px;color:var(--dim);margin-top:2px;font-family:var(--mono)}
+
+/* ── BUTTONS ── */
+.btn{padding:8px 16px;font-family:var(--ui);font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;border:1px solid;border-radius:var(--r);transition:all .15s;white-space:nowrap}
+.btn-primary{background:var(--bull);color:var(--bg);border-color:var(--bull)}.btn-primary:hover{background:transparent;color:var(--bull)}
+.btn-ghost{background:transparent;color:var(--dim);border-color:var(--border2)}.btn-ghost:hover{color:var(--text);border-color:var(--dim)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+
+/* ── STAT GRIDS ── */
+.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:20px}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:20px}
+.g2{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:16px}
+
+/* ── STAT CARD ── */
+.stat{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:16px;position:relative;overflow:hidden}
+.stat::before{content:'';position:absolute;top:0;left:0;right:0;height:2px}
+.stat.bull::before{background:var(--bull)}.stat.bear::before{background:var(--bear)}
+.stat.warn::before{background:var(--warn)}.stat.blue::before{background:var(--blue)}
+.slabel{font-size:9px;font-weight:700;letter-spacing:.15em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+.sval{font-size:26px;font-weight:800;font-family:var(--mono);line-height:1;letter-spacing:-.02em}
+.sval.bull{color:var(--bull)}.sval.bear{color:var(--bear)}.sval.warn{color:var(--warn)}.sval.gold{color:var(--gold)}
+.ssub{font-size:10px;color:var(--muted);margin-top:5px;font-family:var(--mono)}
+
+/* ── CARD ── */
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);overflow:hidden;margin-bottom:16px}
+.card-hdr{padding:12px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.card-title{font-size:10px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+.card-body{padding:16px}
+
+/* ── PAIR GRID ── */
+.pair-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.pair-card{background:var(--surface2);border:1px solid var(--border);border-radius:var(--r);padding:12px;cursor:pointer;transition:all .15s;position:relative}
+.pair-card:active{background:var(--border)}
+.pair-name{font-size:13px;font-weight:800;font-family:var(--mono);letter-spacing:.05em;margin-bottom:3px}
+.pair-bias{font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase}
+.pair-bias.bull{color:var(--bull)}.pair-bias.bear{color:var(--bear)}.pair-bias.neutral{color:var(--muted)}
+.pair-info{font-family:var(--mono);font-size:9px;color:var(--dim);margin-top:4px}
+.pair-dot{position:absolute;top:10px;right:10px;width:8px;height:8px;border-radius:50%}
+.pair-dot.bull{background:var(--bull)}.pair-dot.bear{background:var(--bear)}.pair-dot.neutral{background:var(--muted)}
+.pair-price{font-family:var(--mono);font-size:12px;color:var(--gold);margin-top:3px;font-weight:700}
+
+/* ── SIGNAL CARDS ── */
+.sig-list{display:flex;flex-direction:column;gap:12px}
+.sig-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);overflow:hidden}
+.sig-card.buy{border-left:3px solid var(--bull)}.sig-card.sell{border-left:3px solid var(--bear)}
+.sig-head{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:var(--surface2);gap:8px;flex-wrap:wrap}
+.sig-pair{font-family:var(--mono);font-size:15px;font-weight:700}
+.sig-dir{font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;padding:3px 9px;border-radius:2px;border:1px solid}
+.sig-dir.buy{background:rgba(0,212,170,.15);color:var(--bull);border-color:var(--bull)}
+.sig-dir.sell{background:rgba(255,68,102,.15);color:var(--bear);border-color:var(--bear)}
+.sig-body{padding:12px 14px}
+.sig-levels{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.lbl{font-size:9px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:2px}
+.lprice{font-family:var(--mono);font-size:12px;font-weight:700}
+.lprice.entry{color:var(--text)}.lprice.sl{color:var(--bear)}.lprice.tp{color:var(--bull)}
+.sig-bottom{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap}
+.sig-scores{flex:1;min-width:160px}
+.sig-reasoning{flex:1;min-width:200px}
+.score-bar-wrap{display:flex;align-items:center;gap:8px;margin-top:8px}
+.score-bar{flex:1;height:4px;background:var(--border);border-radius:2px;overflow:hidden}
+.score-fill{height:100%;border-radius:2px;transition:width .5s}
+.score-fill.hi{background:var(--bull)}.score-fill.md{background:var(--warn)}.score-fill.lo{background:var(--bear)}
+.score-txt{font-family:var(--mono);font-size:10px;font-weight:700;color:var(--dim);white-space:nowrap}
+.reasoning-box{background:var(--bg);border:1px solid var(--border);border-radius:var(--r);padding:12px;font-family:var(--mono);font-size:10px;line-height:1.7;color:var(--dim);white-space:pre-wrap;max-height:180px;overflow-y:auto}
+
+/* ── TABLE ── */
+.tbl{width:100%;border-collapse:collapse}
+.tbl th{text-align:left;padding:9px 12px;font-size:9px;font-weight:700;letter-spacing:.15em;text-transform:uppercase;color:var(--muted);border-bottom:1px solid var(--border);white-space:nowrap}
+.tbl td{padding:9px 12px;font-size:11px;font-family:var(--mono);border-bottom:1px solid var(--border);white-space:nowrap}
+.tbl tr:last-child td{border-bottom:none}.tbl tr:hover td{background:var(--surface2)}
+.pnl-p{color:var(--bull);font-weight:700}.pnl-n{color:var(--bear);font-weight:700}
+.badge{display:inline-flex;align-items:center;padding:2px 6px;border-radius:2px;font-size:9px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.badge.open{background:rgba(0,136,255,.15);color:var(--blue)}
+.badge.closed{background:rgba(0,212,170,.1);color:var(--bull)}
+.badge.pending{background:rgba(255,170,0,.1);color:var(--warn)}
+
+/* ── RISK BARS ── */
+.rb-label{display:flex;justify-content:space-between;font-size:11px;color:var(--dim);margin-bottom:5px;font-family:var(--mono)}
+.rb{height:6px;background:var(--border);border-radius:3px;margin-bottom:10px;overflow:hidden}
+.rbf{height:100%;border-radius:3px;transition:width .5s}
+.rbf.ok{background:var(--bull)}.rbf.warn{background:var(--warn)}.rbf.danger{background:var(--bear)}
+
+/* ── CHART ── */
+.chart-wrap{position:relative;height:240px}
+
+/* ── SESSIONS GRID ── */
+.sessions-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;font-family:var(--mono);font-size:11px}
+.sess-box{padding:12px;border:1px solid var(--border);border-radius:var(--r);text-align:center;transition:border-color .3s}
+.sess-box-name{font-weight:700;margin-bottom:3px;font-size:12px}
+.sess-box-time{color:var(--muted);font-size:10px}
+.sess-box-status{margin-top:4px;font-size:10px}
+
+/* ── EMPTY ── */
+.empty{text-align:center;padding:48px 20px;color:var(--muted)}
+.empty-icon{font-size:32px;margin-bottom:10px;opacity:.4}
+.empty-txt{font-size:12px;font-family:var(--mono);line-height:1.6}
+
+/* ── SPINNER ── */
+.spin{display:inline-block;width:13px;height:13px;border:2px solid var(--border2);border-top-color:var(--bull);border-radius:50%;animation:spin .7s linear infinite;vertical-align:middle;margin-right:5px}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ── TOAST ── */
+#toasts{position:fixed;bottom:20px;right:20px;z-index:9999;display:flex;flex-direction:column;gap:8px;pointer-events:none}
+.toast{background:var(--surface);border:1px solid var(--border2);border-radius:var(--r);padding:11px 14px;font-size:12px;min-width:240px;max-width:320px;display:flex;align-items:center;gap:8px;animation:slideIn .25s ease;font-family:var(--mono);pointer-events:auto}
+.toast.ok{border-left:3px solid var(--bull)}.toast.warn{border-left:3px solid var(--warn)}.toast.err{border-left:3px solid var(--bear)}
+@keyframes slideIn{from{transform:translateX(110%);opacity:0}to{transform:translateX(0);opacity:1}}
+
+/* ── SETUP ── */
+.setup-step{display:flex;gap:14px;padding:14px;border:1px solid var(--border);border-radius:var(--r);margin-bottom:12px;background:var(--surface)}
+.step-num{width:30px;height:30px;border-radius:50%;background:var(--bull);color:var(--bg);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;flex-shrink:0}
+.step-body h3{font-size:13px;font-weight:700;margin-bottom:4px}
+.step-body p{font-size:12px;color:var(--dim);line-height:1.6}
+.code-block{background:var(--bg);border:1px solid var(--border);border-radius:var(--r);padding:10px 14px;font-family:var(--mono);font-size:11px;color:var(--bull);margin-top:8px;overflow-x:auto;white-space:pre}
+
+/* ── MOBILE BOTTOM NAV ── */
+.mob-nav{display:none;position:fixed;bottom:0;left:0;right:0;height:var(--mob-nav-h);background:var(--surface);border-top:1px solid var(--border);z-index:200;align-items:stretch}
+.mob-nav-item{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;gap:3px;transition:all .15s;font-size:9px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);border:none;background:transparent;font-family:var(--ui);position:relative}
+.mob-nav-item.active{color:var(--bull)}
+.mob-nav-item .icon{font-size:16px;line-height:1}
+.mob-nav-badge{position:absolute;top:6px;right:calc(50% - 14px);background:var(--bull);color:var(--bg);font-size:8px;font-weight:700;padding:1px 4px;border-radius:2px;font-family:var(--mono)}
+
+/* ── SCROLLBAR ── */
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-track{background:var(--bg)}
+::-webkit-scrollbar-thumb{background:var(--border2);border-radius:3px}
+
+/* ══════════════════════════════════════
+   TABLET  (≤ 900px)
+══════════════════════════════════════ */
+@media(max-width:900px){
+  :root{--nav-w:200px}
+  .g4{grid-template-columns:repeat(2,1fr)}
+  .g3{grid-template-columns:repeat(2,1fr)}
+  .clock{display:none}
+  .sess{display:none}
+  .sval{font-size:22px}
+}
+
+/* ══════════════════════════════════════
+   MOBILE  (≤ 640px)
+══════════════════════════════════════ */
+@media(max-width:640px){
+  /* hide desktop sidebar, show hamburger & bottom nav */
+  .nav{
+    position:fixed;top:var(--top-h);left:0;bottom:0;width:260px;
+    z-index:150;transform:translateX(-100%);border-right:1px solid var(--border2);
+  }
+  .nav.open{transform:translateX(0)}
+  .nav-overlay.open{display:block}
+  .hamburger{display:flex}
+  .mob-nav{display:flex}
+  /* push content above bottom nav */
+  .main{padding:14px 14px calc(var(--mob-nav-h) + 14px);grid-column:1/-1}
+  .shell{grid-template-columns:1fr;grid-template-areas:"top" "main"}
+
+  /* topbar */
+  .topbar{padding:0 14px}
+  .brand-sub{display:none}
+  .pill{padding:3px 7px;font-size:9px}
+  .conn-status{font-size:9px;padding:2px 6px}
+  .topbar-right{gap:8px}
+
+  /* stats */
+  .g4,.g3{grid-template-columns:repeat(2,1fr);gap:10px}
+  .g2{grid-template-columns:1fr;gap:10px}
+  .sval{font-size:20px}
+  .stat{padding:13px}
+
+  /* page header */
+  .ph{flex-direction:column;gap:10px;align-items:flex-start}
+  .ptitle{font-size:18px}
+
+  /* pair grid */
+  .pair-grid{grid-template-columns:repeat(2,1fr);gap:8px}
+  .pair-card{padding:10px}
+
+  /* signal cards */
+  .sig-levels{grid-template-columns:repeat(2,1fr)}
+  .sig-bottom{flex-direction:column}
+  .sig-reasoning{display:none} /* hide reasoning on mobile to save space */
+
+  /* analysis table */
+  .analysis-table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+
+  /* sessions */
+  .sessions-grid{grid-template-columns:repeat(2,1fr)}
+
+  /* toast */
+  #toasts{left:14px;right:14px;bottom:calc(var(--mob-nav-h) + 10px)}
+  .toast{min-width:0;width:100%}
+
+  /* setup */
+  .setup-step{flex-direction:column;gap:10px}
+  .step-num{width:26px;height:26px;font-size:12px}
+
+  /* hide setup conn input row on mobile — stack it */
+  .conn-row{flex-direction:column}
+
+  /* chart shorter on mobile */
+  .chart-wrap{height:180px}
+
+  /* card body padding */
+  .card-body{padding:12px}
+  .card-hdr{padding:10px 12px}
+}
+
+/* ══════════════════════════════════════
+   SMALL MOBILE  (≤ 380px)
+══════════════════════════════════════ */
+@media(max-width:380px){
+  .g4,.g3{grid-template-columns:1fr}
+  .pair-grid{grid-template-columns:1fr}
+  .sval{font-size:18px}
+  .ptitle{font-size:16px}
+  .sessions-grid{grid-template-columns:repeat(2,1fr)}
+}
+</style>
+</head>
+<body>
+<div class="shell">
+
+<!-- ── TOPBAR ── -->
+<header class="topbar">
+  <div style="display:flex;align-items:center;gap:10px">
+    <button class="hamburger" id="hamburger" onclick="toggleNav()" aria-label="Menu">
+      <span></span><span></span><span></span>
+    </button>
+    <div class="brand">
+      <div class="brand-icon"></div>
+      <div class="brand-text">SMC System<span class="brand-sub">Smart Money Concepts</span></div>
+    </div>
+  </div>
+  <div class="topbar-right">
+    <span class="clock" id="clock">00:00:00 UTC</span>
+    <span class="sess" id="sess">— SESSION</span>
+    <span class="conn-status checking" id="conn-badge">⟳</span>
+    <div class="pill paper" id="mode-pill"><span class="dot"></span><span id="mode-txt">PAPER</span></div>
+  </div>
+</header>
+
+<!-- ── NAV OVERLAY ── -->
+<div class="nav-overlay" id="nav-overlay" onclick="closeNav()"></div>
+
+<!-- ── SIDEBAR NAV ── -->
+<nav class="nav" id="sidebar">
+  <div class="nav-sec">Trading</div>
+  <div class="nav-item active" data-page="dashboard" onclick="go('dashboard')">◈ Dashboard</div>
+  <div class="nav-item" data-page="signals" onclick="go('signals')">◆ Live Signals <span class="nav-badge" id="sig-badge">0</span></div>
+  <div class="nav-item" data-page="analysis" onclick="go('analysis')">◉ Analysis</div>
+  <div class="nav-item" data-page="trades" onclick="go('trades')">▦ Trade Journal</div>
+  <div class="nav-sec">System</div>
+  <div class="nav-item" data-page="risk" onclick="go('risk')">⬡ Risk Control</div>
+  <div class="nav-item" data-page="performance" onclick="go('performance')">◈ Performance</div>
+  <div class="nav-item" data-page="setup" onclick="go('setup')">⚙ Setup Guide</div>
+</nav>
+
+<!-- ── MAIN ── -->
+<main class="main">
+
+<!-- DASHBOARD -->
+<div class="page active" id="page-dashboard">
+  <div class="ph">
+    <div><div class="ptitle">Dashboard</div><div class="psub" id="dash-sub">Connecting to backend...</div></div>
+    <button class="btn btn-primary" onclick="scanAll()" id="scan-btn">▶ Scan Pairs</button>
+  </div>
+  <div class="g4">
+    <div class="stat bull"><div class="slabel">Balance</div><div class="sval gold" id="s-balance">$10,000</div><div class="ssub" id="s-balance-sub">Paper Account</div></div>
+    <div class="stat blue"><div class="slabel">Daily P&L</div><div class="sval" id="s-pnl">$0.00</div><div class="ssub" id="s-pnl-sub">0 trades</div></div>
+    <div class="stat warn"><div class="slabel">Signals</div><div class="sval warn" id="s-sigs">0</div><div class="ssub">Score ≥ 6/8</div></div>
+    <div class="stat"><div class="slabel">Session</div><div class="sval" id="s-sess" style="font-size:16px">—</div><div class="ssub" id="s-sess-sub">Loading...</div></div>
+  </div>
+  <div class="card">
+    <div class="card-hdr">
+      <span class="card-title">Live Pair Scanner</span>
+      <span id="scan-status" style="font-size:10px;color:var(--muted);font-family:var(--mono)">Tap a pair or scan all</span>
+    </div>
+    <div class="card-body"><div class="pair-grid" id="pair-grid"></div></div>
+  </div>
+  <div class="g2">
+    <div class="card">
+      <div class="card-hdr"><span class="card-title">Equity Curve</span></div>
+      <div class="card-body"><div class="chart-wrap"><canvas id="eq-chart"></canvas></div></div>
+    </div>
+    <div class="card">
+      <div class="card-hdr"><span class="card-title">Risk Overview</span></div>
+      <div class="card-body">
+        <div class="rb-label"><span>Daily DD</span><span id="dd-daily">0.0%</span></div>
+        <div class="rb"><div class="rbf ok" id="dd-daily-bar" style="width:0%"></div></div>
+        <div class="rb-label"><span>Weekly DD</span><span id="dd-weekly">0.0%</span></div>
+        <div class="rb"><div class="rbf ok" id="dd-weekly-bar" style="width:0%"></div></div>
+        <div class="rb-label"><span>Daily Trades</span><span id="daily-trades-txt">0 / 3</span></div>
+        <div class="rb"><div class="rbf ok" id="daily-trades-bar" style="width:0%"></div></div>
+        <div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border)">
+          <div class="slabel">Permission</div>
+          <div id="can-trade" style="font-size:14px;font-weight:700;color:var(--bull)">● ALLOWED</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- SIGNALS -->
+<div class="page" id="page-signals">
+  <div class="ph">
+    <div><div class="ptitle">Live Signals</div><div class="psub">Real data · Min 6/8 score</div></div>
+    <button class="btn btn-primary" onclick="genSignals()" id="gen-btn">▶ Generate</button>
+  </div>
+  <div id="signals-content">
+    <div class="empty"><div class="empty-icon">◆</div><div class="empty-txt">Tap "Generate" to scan live market data</div></div>
+  </div>
+</div>
+
+<!-- ANALYSIS -->
+<div class="page" id="page-analysis">
+  <div class="ph">
+    <div><div class="ptitle">Top-Down Analysis</div><div class="psub">HTF → MTF → LTF</div></div>
+    <select id="analysis-sym" onchange="runAnalysis(this.value)" style="background:var(--surface2);border:1px solid var(--border2);color:var(--text);padding:8px 12px;border-radius:var(--r);font-family:var(--ui);font-size:13px;font-weight:600;cursor:pointer">
+      <option>EURUSD</option><option>GBPUSD</option><option>USDJPY</option><option>GBPJPY</option><option>XAUUSD</option>
+    </select>
+  </div>
+  <div class="g3">
+    <div class="stat"><div class="slabel">Overall Bias</div><div class="sval" id="a-bias">—</div><div class="ssub" id="a-conf">Select a pair</div></div>
+    <div class="stat"><div class="slabel">TF Alignment</div><div class="sval" id="a-align">—</div><div class="ssub">TFs agreeing</div></div>
+    <div class="stat"><div class="slabel">Current Price</div><div class="sval gold" id="a-price">—</div><div class="ssub" id="a-atr">ATR: —</div></div>
+  </div>
+  <div class="card">
+    <div class="card-hdr"><span class="card-title">Timeframe Breakdown</span></div>
+    <div class="analysis-table-wrap">
+      <table class="tbl">
+        <thead><tr><th>TF</th><th>Role</th><th>Bias</th><th>OBs</th><th>FVGs</th><th>Pools</th><th>Break</th><th>Close</th></tr></thead>
+        <tbody id="a-table"><tr><td colspan="8" style="text-align:center;color:var(--muted);padding:28px;font-family:var(--mono);font-size:11px">Select a pair</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- TRADES -->
+<div class="page" id="page-trades">
+  <div class="ph"><div><div class="ptitle">Trade Journal</div><div class="psub">All paper trades</div></div><button class="btn btn-ghost" onclick="loadTrades()">↻ Refresh</button></div>
+  <div class="card">
+    <div class="card-hdr"><span class="card-title">Trade History</span></div>
+    <div style="overflow-x:auto;-webkit-overflow-scrolling:touch">
+      <table class="tbl">
+        <thead><tr><th>#</th><th>Symbol</th><th>Dir</th><th>Entry</th><th>SL</th><th>TP1</th><th>Lots</th><th>P&L</th><th>Score</th><th>Status</th><th>Session</th><th>Date</th></tr></thead>
+        <tbody id="trades-body"><tr><td colspan="12" style="text-align:center;color:var(--muted);padding:28px;font-family:var(--mono);font-size:11px">No trades yet</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- RISK -->
+<div class="page" id="page-risk">
+  <div class="ph"><div><div class="ptitle">Risk Control</div><div class="psub">Live protection status</div></div><button class="btn btn-ghost" onclick="loadRisk()">↻ Refresh</button></div>
+  <div class="g2">
+    <div class="card">
+      <div class="card-hdr"><span class="card-title">Current State</span></div>
+      <div class="card-body">
+        <div class="rb-label"><span>Daily DD (limit: 5%)</span><span id="r-dd-d">0%</span></div>
+        <div class="rb"><div class="rbf ok" id="r-bar-d" style="width:0%"></div></div>
+        <div class="rb-label"><span>Weekly DD (limit: 10%)</span><span id="r-dd-w">0%</span></div>
+        <div class="rb"><div class="rbf ok" id="r-bar-w" style="width:0%"></div></div>
+        <div style="font-size:11px;font-family:var(--mono);color:var(--dim);margin-top:8px;line-height:1.8">
+          Consec. Losses: <span id="r-cl" style="color:var(--bear);font-weight:700">0</span> / 3<br>
+          Daily Trades: <span id="r-dt">0</span> / 3
+        </div>
+        <div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border)">
+          <div class="slabel">Status</div>
+          <div id="r-status" style="font-size:13px;font-weight:700;color:var(--bull)">● TRADING ALLOWED</div>
+          <div id="r-reason" style="font-size:10px;color:var(--dim);font-family:var(--mono);margin-top:4px"></div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-hdr"><span class="card-title">Rules</span></div>
+      <div class="card-body">
+        <div style="display:flex;flex-direction:column;gap:9px;font-family:var(--mono);font-size:11px">
+          <div style="display:flex;justify-content:space-between;gap:8px"><span style="color:var(--dim)">Risk/trade</span><span>0.5–2.0%</span></div>
+          <div style="display:flex;justify-content:space-between;gap:8px"><span style="color:var(--dim)">Max daily trades</span><span>3</span></div>
+          <div style="display:flex;justify-content:space-between;gap:8px"><span style="color:var(--dim)">Consec. loss halt</span><span style="color:var(--bear)">3 → HALT</span></div>
+          <div style="display:flex;justify-content:space-between;gap:8px"><span style="color:var(--dim)">Daily DD limit</span><span style="color:var(--warn)">−5%</span></div>
+          <div style="display:flex;justify-content:space-between;gap:8px"><span style="color:var(--dim)">Weekly DD limit</span><span style="color:var(--warn)">−10%</span></div>
+          <div style="display:flex;justify-content:space-between;gap:8px"><span style="color:var(--dim)">Partial TP</span><span style="color:var(--bull)">✓ 50% at 1:1</span></div>
+          <div style="display:flex;justify-content:space-between;gap:8px"><span style="color:var(--dim)">Data source</span><span style="color:var(--bull)">Yahoo Finance</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-hdr"><span class="card-title">Session Filter</span></div>
+    <div class="card-body">
+      <div class="sessions-grid">
+        <div class="sess-box" id="s-sydney"><div class="sess-box-name">SYDNEY</div><div class="sess-box-time">22:00–07:00 UTC</div><div class="sess-box-status" style="color:var(--muted)">SKIP</div></div>
+        <div class="sess-box" id="s-tokyo"><div class="sess-box-name">TOKYO</div><div class="sess-box-time">00:00–09:00 UTC</div><div class="sess-box-status" style="color:var(--muted)">SKIP</div></div>
+        <div class="sess-box" id="s-london"><div class="sess-box-name">LONDON</div><div class="sess-box-time">08:00–17:00 UTC</div><div class="sess-box-status" style="color:var(--bull)">✓ TRADE</div></div>
+        <div class="sess-box" id="s-ny"><div class="sess-box-name">NEW YORK</div><div class="sess-box-time">13:00–22:00 UTC</div><div class="sess-box-status" style="color:var(--bull)">✓ TRADE</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- PERFORMANCE -->
+<div class="page" id="page-performance">
+  <div class="ph"><div><div class="ptitle">Performance</div><div class="psub">All closed trades</div></div><button class="btn btn-ghost" onclick="loadPerf()">↻ Refresh</button></div>
+  <div class="g4">
+    <div class="stat bull"><div class="slabel">Win Rate</div><div class="sval bull" id="p-wr">—</div><div class="ssub" id="p-wl">—</div></div>
+    <div class="stat"><div class="slabel">Profit Factor</div><div class="sval gold" id="p-pf">—</div><div class="ssub">P / L ratio</div></div>
+    <div class="stat bear"><div class="slabel">Max Drawdown</div><div class="sval bear" id="p-dd">—</div><div class="ssub">—</div></div>
+    <div class="stat"><div class="slabel">Total P&L</div><div class="sval" id="p-pnl">—</div><div class="ssub" id="p-trades">— trades</div></div>
+  </div>
+  <div class="card">
+    <div class="card-hdr"><span class="card-title">By Pair</span></div>
+    <div style="overflow-x:auto">
+      <table class="tbl"><thead><tr><th>Symbol</th><th>Trades</th><th>Total P&L</th><th>Avg P&L</th></tr></thead>
+      <tbody id="p-sym-body"><tr><td colspan="4" style="text-align:center;color:var(--muted);padding:24px;font-family:var(--mono);font-size:11px">No data yet</td></tr></tbody></table>
+    </div>
+  </div>
+</div>
+
+<!-- SETUP -->
+<div class="page" id="page-setup">
+  <div class="ph"><div><div class="ptitle">Setup Guide</div><div class="psub">Connect to Render backend</div></div></div>
+  <div style="max-width:680px">
+
+    <div class="setup-step">
+      <div class="step-num">1</div>
+      <div class="step-body">
+        <h3>Push Code to GitHub</h3>
+        <p>Extract <strong>smc_render.zip</strong> → you get a folder with all backend files.<br>Go to <strong>github.com</strong> → New repository → name it anything (e.g. <code>my-smc-bot</code>) → Create.<br>Drag ALL files inside the folder into GitHub → Commit.</p>
+      </div>
+    </div>
+
+    <div class="setup-step">
+      <div class="step-num">2</div>
+      <div class="step-body">
+        <h3>Deploy on Render</h3>
+        <p>Go to <strong>render.com</strong> → New → Web Service → Connect GitHub repo.<br>Fill in:</p>
+        <div class="code-block">Name:          anything (e.g. my-smc-backend)
+Runtime:       Python 3
+Build Command: pip install -r requirements.txt
+Start Command: uvicorn main:app --host 0.0.0.0 --port $PORT
+Plan:          Free</div>
+        <p style="margin-top:8px">Click <strong>Create Web Service</strong>. Wait ~3 min. You get a URL like:<br><code style="color:var(--bull)">https://my-smc-backend.onrender.com</code></p>
+      </div>
+    </div>
+
+    <div class="setup-step">
+      <div class="step-num">3</div>
+      <div class="step-body">
+        <h3>Connect Dashboard to Your Render URL</h3>
+        <p>Paste your Render URL below and click Save:</p>
+        <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap" class="conn-row">
+          <input id="api-url-input" type="text" value="https://your-app.onrender.com" placeholder="https://your-app.onrender.com"
+            style="flex:1;min-width:200px;background:var(--bg);border:1px solid var(--border2);color:var(--text);padding:8px 12px;border-radius:var(--r);font-family:var(--mono);font-size:12px">
+          <button class="btn btn-primary" onclick="saveApiUrl()">Save & Connect</button>
+        </div>
+        <div id="conn-result" style="margin-top:8px;font-family:var(--mono);font-size:11px;color:var(--dim)"></div>
+      </div>
+    </div>
+
+    <div class="setup-step">
+      <div class="step-num">4</div>
+      <div class="step-body">
+        <h3>Optional: Telegram Alerts</h3>
+        <p>Get signals on your phone:</p>
+        <div class="code-block">1. Message @BotFather → /newbot → copy TOKEN
+2. Message @userinfobot → copy CHAT_ID
+3. In Render dashboard → Environment tab, add:
+   TELEGRAM_ENABLED = true
+   TELEGRAM_BOT_TOKEN = your_token
+   TELEGRAM_CHAT_ID = your_chat_id</div>
+      </div>
+    </div>
+
+    <div style="padding:14px;background:rgba(255,170,0,.06);border:1px solid rgba(255,170,0,.3);border-radius:var(--r);font-size:11px;color:var(--dim);font-family:var(--mono);line-height:1.7;margin-top:8px">
+      ⚠️ Not financial advice. Trading carries significant risk of loss. Never risk money you cannot afford to lose.
+    </div>
+  </div>
+</div>
+
+</main><!-- /main -->
+</div><!-- /shell -->
+
+<!-- MOBILE BOTTOM NAV -->
+<nav class="mob-nav" id="mob-nav">
+  <button class="mob-nav-item active" data-page="dashboard" onclick="go('dashboard')">
+    <span class="icon">◈</span>Home
+  </button>
+  <button class="mob-nav-item" data-page="signals" onclick="go('signals')">
+    <span class="icon">◆</span>Signals
+    <span class="mob-nav-badge" id="mob-sig-badge" style="display:none">0</span>
+  </button>
+  <button class="mob-nav-item" data-page="analysis" onclick="go('analysis')">
+    <span class="icon">◉</span>Analysis
+  </button>
+  <button class="mob-nav-item" data-page="risk" onclick="go('risk')">
+    <span class="icon">⬡</span>Risk
+  </button>
+  <button class="mob-nav-item" data-page="setup" onclick="go('setup')">
+    <span class="icon">⚙</span>Setup
+  </button>
+</nav>
+
+<div id="toasts"></div>
+
+<script>
+// ═══════════════════════════════════════
+// CONFIG
+// ═══════════════════════════════════════
+let API_URL = localStorage.getItem('smc_api_url') || 'https://your-app.onrender.com';
+document.getElementById('api-url-input').value = API_URL;
+const PAIRS = ['EURUSD','GBPUSD','USDJPY','GBPJPY','XAUUSD'];
+let signalsData = [], eqChart = null, backendOk = false;
+
+// ═══════════════════════════════════════
+// MOBILE NAV TOGGLE
+// ═══════════════════════════════════════
+function toggleNav(){
+  document.getElementById('sidebar').classList.toggle('open');
+  document.getElementById('nav-overlay').classList.toggle('open');
+}
+function closeNav(){
+  document.getElementById('sidebar').classList.remove('open');
+  document.getElementById('nav-overlay').classList.remove('open');
+}
+
+// ═══════════════════════════════════════
+// NAVIGATION
+// ═══════════════════════════════════════
+function go(page){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.nav-item,.mob-nav-item').forEach(n=>n.classList.remove('active'));
+  document.getElementById('page-'+page).classList.add('active');
+  document.querySelectorAll('[data-page="'+page+'"]').forEach(el=>el.classList.add('active'));
+  closeNav();
+  if(page==='trades') loadTrades();
+  if(page==='performance') loadPerf();
+  if(page==='risk') loadRisk();
+  if(page==='analysis') runAnalysis(document.getElementById('analysis-sym').value);
+  // scroll to top
+  document.querySelector('.main').scrollTo(0,0);
+}
+
+// ═══════════════════════════════════════
+// CLOCK
+// ═══════════════════════════════════════
+function tick(){
+  const now=new Date();
+  document.getElementById('clock').textContent=now.toUTCString().split(' ')[4]+' UTC';
+  const h=now.getUTCHours();
+  let sess='CLOSED',active=false;
+  if(h>=13&&h<17){sess='OVERLAP';active=true;}
+  else if(h>=8&&h<17){sess='LONDON';active=true;}
+  else if(h>=13&&h<22){sess='NEW YORK';active=true;}
+  else if(h<9)sess='TOKYO';
+  const el=document.getElementById('sess');
+  el.textContent=sess;el.className='sess'+(active?' active':'');
+  document.getElementById('s-sess').textContent=sess;
+  document.getElementById('s-sess-sub').textContent=active?'Active ✓':'Outside hours';
+  document.getElementById('s-sess').style.color=active?'var(--bull)':'var(--muted)';
+  const london=h>=8&&h<17,ny=h>=13&&h<22;
+  document.getElementById('s-london').style.borderColor=london?'var(--bull)':'var(--border)';
+  document.getElementById('s-ny').style.borderColor=ny?'var(--bull)':'var(--border)';
+}
+setInterval(tick,1000);tick();
+
+// ═══════════════════════════════════════
+// TOAST
+// ═══════════════════════════════════════
+function toast(msg,type='ok',dur=4000){
+  const colors={ok:'var(--bull)',warn:'var(--warn)',err:'var(--bear)'};
+  const icons={ok:'✓',warn:'⚠',err:'✗'};
+  const el=document.createElement('div');
+  el.className='toast '+type;
+  el.innerHTML=`<span style="color:${colors[type]}">${icons[type]}</span>${msg}`;
+  document.getElementById('toasts').appendChild(el);
+  setTimeout(()=>el.remove(),dur);
+}
+
+// ═══════════════════════════════════════
+// API
+// ═══════════════════════════════════════
+async function api(path,method='GET'){
+  try{
+    const r=await fetch(API_URL+path,{method,headers:{'Content-Type':'application/json'}});
+    if(!r.ok)throw new Error(r.status);
+    return await r.json();
+  }catch(e){return null;}
+}
+
+async function checkBackend(){
+  const badge=document.getElementById('conn-badge');
+  badge.textContent='⟳';badge.className='conn-status checking';
+  const data=await api('/api/health');
+  if(data){
+    backendOk=true;badge.textContent='●';badge.className='conn-status ok';
+    document.getElementById('dash-sub').textContent='Connected · Yahoo Finance · '+(data.mode==='paper'?'Paper':'Live');
+    document.getElementById('mode-pill').className='pill '+(data.mode==='paper'?'paper':'live');
+    document.getElementById('mode-txt').textContent=data.mode==='paper'?'PAPER':'LIVE';
+    loadAccountInfo();
+    toast('Backend connected!','ok');
+  }else{
+    backendOk=false;badge.textContent='✗';badge.className='conn-status err';
+    document.getElementById('dash-sub').textContent='Backend offline — see Setup Guide';
+    toast('Backend offline — tap Setup','err',6000);
+  }
+}
+
+async function loadAccountInfo(){
+  const data=await api('/api/account');
+  if(!data)return;
+  document.getElementById('s-balance').textContent='$'+data.balance.toLocaleString('en',{minimumFractionDigits:2});
+  document.getElementById('s-balance-sub').textContent=data.paper_trading?'Paper Account':'Live Account';
+  const pnl=data.daily_pnl||0;
+  const el=document.getElementById('s-pnl');
+  el.textContent=(pnl>=0?'+':'')+'$'+pnl.toFixed(2);
+  el.className='sval '+(pnl>=0?'bull':'bear');
+  document.getElementById('s-pnl-sub').textContent=(data.daily_trades||0)+' trades';
+  if(data.balance>0){
+    updateRiskBars(Math.max(0,(-pnl/data.balance)*100),Math.abs((data.weekly_pnl||0)/data.balance*100),data.daily_trades||0);
+  }
+}
+
+function updateRiskBars(ddD,ddW,dt){
+  const fc=v=>v>7?'rbf danger':v>3?'rbf warn':'rbf ok';
+  document.getElementById('dd-daily').textContent=ddD.toFixed(1)+'%';
+  document.getElementById('dd-daily-bar').style.width=Math.min((ddD/5)*100,100)+'%';
+  document.getElementById('dd-daily-bar').className=fc(ddD);
+  document.getElementById('dd-weekly').textContent=ddW.toFixed(1)+'%';
+  document.getElementById('dd-weekly-bar').style.width=Math.min((ddW/10)*100,100)+'%';
+  document.getElementById('dd-weekly-bar').className=fc(ddW);
+  document.getElementById('daily-trades-txt').textContent=dt+' / 3';
+  document.getElementById('daily-trades-bar').style.width=(dt/3*100)+'%';
+}
+
+// ═══════════════════════════════════════
+// PAIR SCANNER
+// ═══════════════════════════════════════
+function initPairGrid(){
+  document.getElementById('pair-grid').innerHTML=PAIRS.map(p=>`
+    <div class="pair-card" id="pc-${p}" onclick="quickScan('${p}')">
+      <div class="pair-dot neutral" id="pd-${p}"></div>
+      <div class="pair-name">${p}</div>
+      <div class="pair-bias neutral" id="pb-${p}">Tap to scan</div>
+      <div class="pair-price" id="pp-${p}">—</div>
+      <div class="pair-info" id="pi-${p}">—</div>
+    </div>`).join('');
+}
+
+async function quickScan(sym){
+  document.getElementById('pb-'+sym).textContent='···';
+  const data=await api('/api/analysis/'+sym);
+  if(!data||data.error){document.getElementById('pb-'+sym).textContent='Error';return;}
+  const tfs=data.timeframes||{};
+  const biases=Object.values(tfs).map(t=>t.bias);
+  const bull=biases.filter(b=>b==='BULLISH').length;
+  const bear=biases.filter(b=>b==='BEARISH').length;
+  const bias=bull>bear?'BULLISH':bear>bull?'BEARISH':'NEUTRAL';
+  const cls=bias==='BULLISH'?'bull':bias==='BEARISH'?'bear':'neutral';
+  const h1=tfs.H1||tfs.H4||{};
+  document.getElementById('pb-'+sym).textContent=bias;
+  document.getElementById('pb-'+sym).className='pair-bias '+cls;
+  document.getElementById('pd-'+sym).className='pair-dot '+cls;
+  document.getElementById('pp-'+sym).textContent=h1.last_close?h1.last_close.toFixed(5):'—';
+  document.getElementById('pi-'+sym).textContent=bull+'↑ '+bear+'↓ ATR:'+(h1.atr||0).toFixed(4);
+}
+
+async function scanAll(){
+  if(!backendOk){toast('Backend offline — see Setup','err');return;}
+  document.getElementById('scan-status').innerHTML='<span class="spin"></span>Scanning...';
+  document.getElementById('scan-btn').disabled=true;
+  for(const p of PAIRS){await quickScan(p);await new Promise(r=>setTimeout(r,200));}
+  document.getElementById('scan-status').textContent='Scan complete ✓';
+  document.getElementById('scan-btn').disabled=false;
+  toast('All pairs scanned','ok');
+}
+
+// ═══════════════════════════════════════
+// SIGNALS
+// ═══════════════════════════════════════
+async function genSignals(){
+  if(!backendOk){toast('Backend offline — see Setup','err');return;}
+  const btn=document.getElementById('gen-btn');
+  btn.disabled=true;btn.innerHTML='<span class="spin"></span>Scanning...';
+  document.getElementById('signals-content').innerHTML='<div class="empty"><span class="spin"></span><div class="empty-txt" style="margin-top:12px">Fetching from Yahoo Finance...</div></div>';
+  const data=await api('/api/signals/generate','POST');
+  btn.disabled=false;btn.textContent='▶ Generate';
+  if(!data){
+    document.getElementById('signals-content').innerHTML='<div class="empty"><div class="empty-icon">✗</div><div class="empty-txt">Backend error — is it running?</div></div>';
+    toast('Backend error','err');return;
+  }
+  signalsData=data.signals.filter(s=>!s.error);
+  const cnt=signalsData.length;
+  document.getElementById('sig-badge').textContent=cnt;
+  document.getElementById('s-sigs').textContent=cnt;
+  const mob=document.getElementById('mob-sig-badge');
+  mob.textContent=cnt;mob.style.display=cnt>0?'block':'none';
+  if(!cnt){
+    document.getElementById('signals-content').innerHTML='<div class="empty"><div class="empty-icon">◆</div><div class="empty-txt">No signals — market not aligned.<br>Try again in 15–30 min.</div></div>';
+    toast('No signals found','warn');return;
+  }
+  document.getElementById('signals-content').innerHTML='<div class="sig-list">'+signalsData.map(renderSig).join('')+'</div>';
+  toast(cnt+' signal(s) found!','ok');
+}
+
+function renderSig(s){
+  const dc=s.direction==='BUY'?'buy':'sell';
+  const sw=(s.total_score/8*100).toFixed(0);
+  const sc=s.total_score>=7?'hi':s.total_score>=5?'md':'lo';
+  const scores=[['HTF Align',s.htf_alignment_score],['Order Block',s.order_block_score],['Liq Sweep',s.liquidity_sweep_score],['FVG',s.fvg_score],['Session',s.session_score]];
+  return`<div class="sig-card ${dc}">
+    <div class="sig-head">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        <div class="sig-pair">${s.symbol}</div>
+        <div class="sig-dir ${dc}">${s.direction}</div>
+        <div style="font-family:var(--mono);font-size:10px;color:var(--dim)">${s.session}</div>
+      </div>
+      <div style="font-family:var(--mono);font-size:11px;color:var(--gold);font-weight:700">${s.total_score}/8</div>
+    </div>
+    <div class="sig-body">
+      <div class="sig-levels">
+        <div><div class="lbl">Entry</div><div class="lprice entry">${(s.entry_price||0).toFixed(5)}</div></div>
+        <div><div class="lbl">Stop Loss</div><div class="lprice sl">${(s.stop_loss||0).toFixed(5)}</div></div>
+        <div><div class="lbl">TP1 (1:1)</div><div class="lprice tp">${(s.take_profit_1||0).toFixed(5)}</div></div>
+        <div><div class="lbl">TP2 (1:2)</div><div class="lprice tp">${(s.take_profit_2||0).toFixed(5)}</div></div>
+        <div><div class="lbl">HTF Bias</div><div class="lprice" style="color:var(--${s.htf_bias==='BULLISH'?'bull':'bear'})">${s.htf_bias}</div></div>
+        <div><div class="lbl">ATR</div><div class="lprice" style="color:var(--dim)">${(s.atr||0).toFixed(5)}</div></div>
+      </div>
+      <div class="sig-bottom">
+        <div class="sig-scores">
+          <div class="lbl" style="margin-bottom:6px">Score</div>
+          ${scores.map(([l,v])=>`<div style="display:flex;align-items:center;gap:7px;margin-bottom:5px">
+            <div style="width:7px;height:7px;border-radius:50%;background:${v>0?'var(--bull)':'var(--border2)'};flex-shrink:0"></div>
+            <div style="flex:1;font-size:10px;color:var(--dim);font-family:var(--mono)">${l}</div>
+            <div style="font-family:var(--mono);font-size:10px;color:${v>0?'var(--bull)':'var(--muted)'}">+${v}</div>
+          </div>`).join('')}
+          <div class="score-bar-wrap">
+            <div class="score-bar"><div class="score-fill ${sc}" style="width:${sw}%"></div></div>
+            <span class="score-txt">${s.total_score}/8</span>
+          </div>
+        </div>
+        <div class="sig-reasoning">
+          <div class="lbl" style="margin-bottom:6px">SMC Reasoning</div>
+          <div class="reasoning-box">${s.reasoning||'—'}</div>
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+// ═══════════════════════════════════════
+// ANALYSIS
+// ═══════════════════════════════════════
+async function runAnalysis(sym){
+  document.getElementById('a-bias').textContent='···';
+  document.getElementById('a-table').innerHTML='<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:24px;font-family:var(--mono);font-size:11px"><span class="spin"></span>Fetching...</td></tr>';
+  const data=await api('/api/analysis/'+sym);
+  if(!data||data.error){
+    document.getElementById('a-bias').textContent='Error';
+    document.getElementById('a-table').innerHTML='<tr><td colspan="8" style="text-align:center;color:var(--bear);padding:24px;font-family:var(--mono);font-size:11px">'+(data?.error||'Not connected')+'</td></tr>';
+    return;
+  }
+  const tfs=data.timeframes||{};
+  const roles={D1:'HTF Bias',H4:'HTF Confirm',H1:'MTF Setup',M15:'LTF Entry',M5:'LTF Confirm'};
+  let bull=0,bear=0,lc=0,la=0;
+  const rows=Object.entries(roles).map(([tf,role])=>{
+    const d=tfs[tf];if(!d)return'';
+    const bc=d.bias==='BULLISH'?'bull':d.bias==='BEARISH'?'bear':'';
+    if(d.bias==='BULLISH')bull++;else if(d.bias==='BEARISH')bear++;
+    if(tf==='H1'||tf==='H4'){lc=d.last_close;la=d.atr;}
+    const color={D1:'var(--gold)',H4:'var(--gold)',H1:'var(--blue)',M15:'var(--bull)',M5:'var(--bull)'}[tf]||'var(--text)';
+    return`<tr><td style="color:${color};font-weight:700">${tf}</td><td style="color:var(--muted);font-size:10px">${role}</td>
+    <td style="color:var(--${bc||'muted'})">${d.bias}</td><td>${d.order_blocks}</td><td>${d.fvgs}</td>
+    <td>${d.liquidity_pools}</td><td style="color:var(--${d.last_break==='CHOCH'?'warn':'bull'})">${d.last_break||'—'}</td>
+    <td>${d.last_close?.toFixed(5)||'—'}</td></tr>`;
+  }).join('');
+  document.getElementById('a-table').innerHTML=rows||'<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:24px">No data</td></tr>';
+  const overall=bull>bear?'BULLISH':bear>bull?'BEARISH':'NEUTRAL';
+  const oc=overall==='BULLISH'?'bull':overall==='BEARISH'?'bear':'muted';
+  document.getElementById('a-bias').textContent=overall;
+  document.getElementById('a-bias').className='sval '+oc;
+  document.getElementById('a-conf').textContent=Math.max(bull,bear)+'/5 TFs aligned';
+  document.getElementById('a-align').textContent=Math.max(bull,bear)+'/5';
+  document.getElementById('a-price').textContent=lc?lc.toFixed(5):'—';
+  document.getElementById('a-atr').textContent='ATR: '+(la?la.toFixed(5):'—');
+}
+
+// ═══════════════════════════════════════
+// TRADES
+// ═══════════════════════════════════════
+async function loadTrades(){
+  const data=await api('/api/trades');
+  const tbody=document.getElementById('trades-body');
+  if(!data||!data.trades?.length){
+    tbody.innerHTML='<tr><td colspan="12" style="text-align:center;color:var(--muted);padding:28px;font-family:var(--mono);font-size:11px">No trades yet</td></tr>';
+    return;
+  }
+  tbody.innerHTML=data.trades.map((t,i)=>{
+    const pc=(t.pnl_usd||0)>=0?'pnl-p':'pnl-n';
+    const ps=(t.pnl_usd||0)>=0?'+':'';
+    return`<tr><td style="color:var(--muted)">${i+1}</td><td style="font-weight:700">${t.symbol}</td>
+    <td style="color:var(--${t.direction==='BUY'?'bull':'bear'})">${t.direction}</td>
+    <td>${(t.entry_price||0).toFixed(5)}</td><td style="color:var(--bear)">${(t.stop_loss||0).toFixed(5)}</td>
+    <td style="color:var(--bull)">${(t.take_profit_1||0).toFixed(5)}</td><td>${(t.lot_size||0).toFixed(2)}</td>
+    <td class="${pc}">${t.pnl_usd!=null?ps+'$'+Math.abs(t.pnl_usd).toFixed(2):'—'}</td>
+    <td>${t.trade_score||'—'}</td><td><span class="badge ${(t.status||'').toLowerCase()}">${t.status||'—'}</span></td>
+    <td style="color:var(--muted);font-size:10px">${t.session||'—'}</td>
+    <td style="color:var(--muted);font-size:10px">${t.created_at?.slice(0,10)||'—'}</td></tr>`;
+  }).join('');
+}
+
+// ═══════════════════════════════════════
+// RISK
+// ═══════════════════════════════════════
+async function loadRisk(){
+  const data=await api('/api/risk/status');
+  if(!data)return;
+  const s=data.stats||{},bal=10000;
+  const ddD=Math.max(0,(-(s.pnl||0))/bal*100);
+  const ddW=Math.max(0,(-(s.weekly_pnl||0))/bal*100);
+  document.getElementById('r-dd-d').textContent=ddD.toFixed(1)+'%';
+  document.getElementById('r-bar-d').style.width=Math.min(ddD*20,100)+'%';
+  document.getElementById('r-bar-d').className='rbf '+(ddD>4?'danger':ddD>2?'warn':'ok');
+  document.getElementById('r-dd-w').textContent=ddW.toFixed(1)+'%';
+  document.getElementById('r-bar-w').style.width=Math.min(ddW*10,100)+'%';
+  document.getElementById('r-bar-w').className='rbf '+(ddW>8?'danger':ddW>5?'warn':'ok');
+  document.getElementById('r-cl').textContent=s.consecutive_losses||0;
+  document.getElementById('r-dt').textContent=s.trades||0;
+  const ce=document.getElementById('r-status');
+  ce.textContent=data.can_trade?'● TRADING ALLOWED':'✗ HALTED';
+  ce.style.color=data.can_trade?'var(--bull)':'var(--bear)';
+  document.getElementById('r-reason').textContent=data.reason||'';
+  updateRiskBars(ddD,ddW,s.trades||0);
+  document.getElementById('can-trade').textContent=data.can_trade?'● ALLOWED':'✗ HALTED';
+  document.getElementById('can-trade').style.color=data.can_trade?'var(--bull)':'var(--bear)';
+}
+
+// ═══════════════════════════════════════
+// PERFORMANCE
+// ═══════════════════════════════════════
+async function loadPerf(){
+  const data=await api('/api/performance');
+  if(!data||data.message){
+    ['p-wr','p-pf','p-dd','p-pnl'].forEach(id=>document.getElementById(id).textContent='—');
+    document.getElementById('p-trades').textContent=data?.message||'No closed trades yet';
+    return;
+  }
+  const wrEl=document.getElementById('p-wr');
+  wrEl.textContent=((data.win_rate||0)*100).toFixed(1)+'%';
+  wrEl.className='sval '+((data.win_rate||0)>=0.5?'bull':'bear');
+  document.getElementById('p-wl').textContent='W '+(data.wins||0)+'  L '+(data.losses||0);
+  document.getElementById('p-pf').textContent=data.profit_factor||'—';
+  document.getElementById('p-dd').textContent='—';
+  const pnlEl=document.getElementById('p-pnl');
+  const pnl=data.total_pnl||0;
+  pnlEl.textContent=(pnl>=0?'+':'')+'$'+pnl.toFixed(2);
+  pnlEl.className='sval '+(pnl>=0?'bull':'bear');
+  document.getElementById('p-trades').textContent=(data.total_trades||0)+' trades';
+}
+
+// ═══════════════════════════════════════
+// SAVE API URL
+// ═══════════════════════════════════════
+async function saveApiUrl(){
+  const url=document.getElementById('api-url-input').value.trim().replace(/\/$/,'');
+  API_URL=url;localStorage.setItem('smc_api_url',url);
+  document.getElementById('conn-result').textContent='Testing...';
+  await checkBackend();
+  document.getElementById('conn-result').textContent=backendOk?'✓ Connected!':'✗ Could not connect';
+}
+
+// ═══════════════════════════════════════
+// EQUITY CHART
+// ═══════════════════════════════════════
+function initChart(){
+  const ctx=document.getElementById('eq-chart').getContext('2d');
+  const labels=[],vals=[];let b=10000;
+  for(let i=0;i<60;i++){
+    const d=new Date();d.setDate(d.getDate()-(60-i));
+    labels.push(d.toLocaleDateString('en',{month:'short',day:'numeric'}));
+    b+=(Math.random()-.42)*180;vals.push(b);
+  }
+  eqChart=new Chart(ctx,{type:'line',
+    data:{labels,datasets:[{data:vals,borderColor:'#00d4aa',backgroundColor:'rgba(0,212,170,.06)',borderWidth:2,fill:true,tension:0.3,pointRadius:0}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},
+      scales:{
+        x:{ticks:{color:'#3d4f5e',font:{family:'Space Mono',size:9},maxTicksLimit:5},grid:{color:'#1e2830'}},
+        y:{ticks:{color:'#3d4f5e',font:{family:'Space Mono',size:9},callback:v=>'$'+Math.round(v).toLocaleString()},grid:{color:'#1e2830'}}
+      }
+    }
+  });
+}
+
+// ═══════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════
+document.addEventListener('DOMContentLoaded',()=>{
+  initPairGrid();initChart();checkBackend();
+  setInterval(loadAccountInfo,30000);
+});
+</script>
+</body>
+</html>

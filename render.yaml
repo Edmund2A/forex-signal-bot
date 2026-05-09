@@ -1,0 +1,36 @@
+services:
+  - type: web
+    name: smc-trading-backend
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    plan: free
+    envVars:
+      - key: PAPER_TRADING
+        value: "true"
+      - key: AUTO_TRADE
+        value: "false"
+      - key: MIN_TRADE_SCORE
+        value: "6"
+      - key: DEFAULT_RISK_PCT
+        value: "1.0"
+      - key: MAX_RISK_PCT
+        value: "2.0"
+      - key: MAX_DAILY_TRADES
+        value: "3"
+      - key: MAX_CONSECUTIVE_LOSSES
+        value: "3"
+      - key: DAILY_DRAWDOWN_LIMIT
+        value: "5.0"
+      - key: WEEKLY_DRAWDOWN_LIMIT
+        value: "10.0"
+      - key: ACTIVE_PAIRS
+        value: "EURUSD,GBPUSD,USDJPY,GBPJPY,XAUUSD"
+      - key: DATABASE_URL
+        value: "sqlite:///./smc_trading.db"
+      - key: TELEGRAM_ENABLED
+        value: "false"
+      - key: TELEGRAM_BOT_TOKEN
+        value: ""
+      - key: TELEGRAM_CHAT_ID
+        value: ""
